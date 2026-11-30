@@ -1,6 +1,47 @@
 const mongoose = require("mongoose");
 const { ROLES, PROVIDER_STATUS } = require("../../constants/app.constants");
 
+// PROVIDER AVAILABILITY SLOT
+const availabilitySlotSchema = new mongoose.Schema(
+  {
+    startTime: {
+      type: String,
+      required: true,
+      match: /^([01]\d|2[0-3]):[0-5]\d$/,
+    },
+    endTime: {
+      type: String,
+      required: true,
+      match: /^([01]\d|2[0-3]):[0-5]\d$/,
+    },
+  },
+  { _id: false },
+);
+
+// PROVIDER DAILY AVAILABILITY
+const dailyAvailabilitySchema = new mongoose.Schema(
+  {
+    day: {
+      type: String,
+      required: true,
+      enum: [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+      ],
+    },
+    slots: {
+      type: [availabilitySlotSchema],
+      default: [],
+    },
+  },
+  { _id: false },
+);
+
 const providerSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
@@ -9,6 +50,21 @@ const providerSchema = new mongoose.Schema(
     password: { type: String, required: true, select: false },
     city: { type: String, required: true },
     providedServices: [{ type: String, required: true }],
+    serviceIds: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Service",
+      },
+    ],
+    availability: {
+      type: [dailyAvailabilitySchema],
+      default: [],
+      validate: {
+        validator: (days) =>
+          new Set(days.map((item) => item.day)).size === days.length,
+        message: "Each weekday can appear only once in availability.",
+      },
+    },
     status: {
       type: String,
       enum: Object.values(PROVIDER_STATUS),

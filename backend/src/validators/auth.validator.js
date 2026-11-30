@@ -97,16 +97,27 @@ const providerSignupValidator = [
     .notEmpty()
     .withMessage("City is required."),
 
-  body("providedServices")
-    .isArray({ min: 1 })
-    .withMessage("Please select at least one service.")
+  body("serviceIds")
+    .isArray({ min: 1, max: 20 })
+    .withMessage("Please select between 1 and 20 services.")
     .bail()
-    .custom((services) =>
-      services.every(
-        (service) => typeof service === "string" && service.trim().length > 0,
-      ),
-    )
-    .withMessage("Please provide valid service names."),
+    .custom((serviceIds) => {
+      const validIds = serviceIds.every(
+        (id) => typeof id === "string" && /^[a-fA-F0-9]{24}$/.test(id),
+      );
+
+      if (!validIds) {
+        throw new Error("Please provide valid service IDs.");
+      }
+
+      const uniqueIds = new Set(serviceIds.map((id) => id.toLowerCase()));
+
+      if (uniqueIds.size !== serviceIds.length) {
+        throw new Error("Duplicate service IDs are not allowed.");
+      }
+
+      return true;
+    }),
 ];
 
 // PROVIDER LOGIN VALIDATION

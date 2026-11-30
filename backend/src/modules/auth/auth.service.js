@@ -1,4 +1,7 @@
 const bcrypt = require("bcrypt");
+const mongoose = require("mongoose");
+const Service = require("../services/service.model");
+const Category = require("../categories/category.model");
 
 const Admin = require("../admins/admin.model");
 const User = require("../users/user.model");
@@ -184,8 +187,7 @@ const loginUser = async (credentials = {}) => {
 };
 
 const signupProvider = async (providerData = {}) => {
-  const { name, email, mobile, password, city, providedServices } =
-    providerData;
+  const { name, email, mobile, password, city, serviceIds } = providerData;
 
   if (
     typeof name !== "string" ||
@@ -198,7 +200,7 @@ const signupProvider = async (providerData = {}) => {
     !password ||
     typeof city !== "string" ||
     !city.trim() ||
-    providedServices === undefined
+    serviceIds === undefined
   ) {
     throw createAuthError("Please fill all required fields.", 400);
   }
@@ -221,19 +223,54 @@ const signupProvider = async (providerData = {}) => {
     throw createAuthError("Password must contain at least 8 characters.", 400);
   }
 
+  // Validate selected Service IDs
   if (
-    !Array.isArray(providedServices) ||
-    providedServices.length === 0 ||
-    !providedServices.every(
-      (service) => typeof service === "string" && service.trim().length > 0,
-    )
+    !Array.isArray(serviceIds) ||
+    serviceIds.length === 0 ||
+    serviceIds.length > 20
   ) {
-    throw createAuthError("Please select at least one valid service.", 400);
+    throw createAuthError("Please select between 1 and 20 services.", 400);
   }
 
-  const normalizedServices = [
-    ...new Set(providedServices.map((service) => service.trim())),
-  ];
+  const normalizedServiceIds = serviceIds.map((id) => {
+    if (typeof id !== "string" || !/^[a-fA-F0-9]{24}$/.test(id.trim())) {
+      throw createAuthError("One or more service IDs are invalid.", 400);
+    }
+
+    return id.trim().toLowerCase();
+  });
+
+  // Prevent duplicate Service IDs
+  if (new Set(normalizedServiceIds).size !== normalizedServiceIds.length) {
+    throw createAuthError("Duplicate services are not allowed.", 400);
+  }
+
+  // Get active category IDs
+  const activeCategoryIds = await Category.distinct("_id", {
+    isActive: true,
+  });
+
+  const services = await Service.find({
+    _id: { $in: normalizedServiceIds },
+    isActive: true,
+    category: { $in: activeCategoryIds },
+  }).select("_id name");
+
+  if (services.length !== normalizedServiceIds.length) {
+    throw createAuthError(
+      "One or more selected services do not exist or are inactive.",
+      400,
+    );
+  }
+
+  // Preserve the order selected by the provider
+  const servicesById = new Map(
+    services.map((service) => [service._id.toString().toLowerCase(), service]),
+  );
+
+  const selectedServices = normalizedServiceIds.map((id) =>
+    servicesById.get(id),
+  );
 
   if (city.trim().toLowerCase() !== "bhubaneswar") {
     throw createAuthError(
@@ -258,7 +295,8 @@ const signupProvider = async (providerData = {}) => {
     mobile: normalizedMobile,
     password: hashedPassword,
     city: "Bhubaneswar",
-    providedServices: normalizedServices,
+    providedServices: selectedServices.map((service) => service.name),
+    serviceIds: selectedServices.map((service) => service._id),
   });
 
   await newProvider.save();
