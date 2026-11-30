@@ -2,27 +2,10 @@ const { body, param } = require("express-validator");
 
 // CREATE BOOKING VALIDATION
 const createBookingValidator = [
-  body("serviceName")
-    .isString()
-    .withMessage("Service name must be a string.")
-    .bail()
-    .trim()
-    .notEmpty()
-    .withMessage("Service name is required."),
-
-  body("price")
-    .custom((value) => {
-      const normalizedPrice =
-        typeof value === "number"
-          ? value
-          : typeof value === "string" && value.trim()
-            ? Number(value)
-            : NaN;
-
-      return Number.isFinite(normalizedPrice) && normalizedPrice >= 0;
-    })
-    .withMessage("Please provide a valid price."),
-
+  // VALIDATE SERVICE ID
+  body("serviceId")
+    .isMongoId()
+    .withMessage("Please provide a valid service ID."),
   body("date")
     .isString()
     .withMessage("Date must be a string.")

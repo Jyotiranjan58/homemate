@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const Booking = require("./booking.model");
 const User = require("../users/user.model");
 const Provider = require("../providers/provider.model");
+const Service = require("../services/service.model");
 
 const {
   PROVIDER_STATUS,
@@ -37,7 +38,7 @@ const getAuthenticatedProvider = async (providerId) => {
   }
 
   const provider = await Provider.findById(providerId).select(
-    "_id name email providedServices status",
+    "_id name email providedServices serviceIds status",
   );
 
   if (!provider) {
@@ -53,12 +54,11 @@ const getAuthenticatedProvider = async (providerId) => {
 
 // CREATE A NEW BOOKING
 const createBooking = async (userId, bookingData = {}) => {
-  const { serviceName, price, date, time, address } = bookingData;
+  const { serviceId, date, time, address } = bookingData;
 
   // Validate required fields
   if (
-    typeof serviceName !== "string" ||
-    !serviceName.trim() ||
+    !mongoose.isValidObjectId(serviceId) ||
     typeof date !== "string" ||
     !date.trim() ||
     typeof time !== "string" ||
@@ -72,26 +72,34 @@ const createBooking = async (userId, bookingData = {}) => {
     );
   }
 
-  // Validate price
-  const normalizedPrice =
-    typeof price === "number"
-      ? price
-      : typeof price === "string" && price.trim()
-        ? Number(price)
-        : NaN;
-
-  if (!Number.isFinite(normalizedPrice) || normalizedPrice < 0) {
-    throw createBookingError("Please provide a valid price.", 400);
-  }
-
   // Get customer from authenticated JWT
   const user = await getAuthenticatedUser(userId);
 
-  // Create booking using authenticated customer's email
+  // Find selected service and its category
+  const service = await Service.findById(serviceId).populate({
+    path: "category",
+    select: "isActive",
+  });
+
+  if (!service) {
+    throw createBookingError("Selected service not found.", 404);
+  }
+
+  // Check service and category availability
+  if (
+    service.isActive === false ||
+    !service.category ||
+    service.category.isActive === false
+  ) {
+    throw createBookingError("Selected service is currently unavailable.", 400);
+  }
+
+  // Create booking using catalog data
   const newBooking = new Booking({
     userEmail: user.email,
-    serviceName: serviceName.trim(),
-    price: normalizedPrice,
+    serviceId: service._id,
+    serviceName: service.name,
+    price: service.price,
     date: date.trim(),
     time: time.trim(),
     address: address.trim(),
@@ -127,10 +135,20 @@ const getAvailableJobs = async (providerId) => {
 
   // Find pending bookings matching provider services
   const availableJobs = await Booking.find({
-    serviceName: {
-      $in: provider.providedServices,
-    },
     status: BOOKING_STATUS.PENDING,
+    $or: [
+      {
+        serviceId: {
+          $in: provider.serviceIds || [],
+        },
+      },
+      {
+        serviceId: null,
+        serviceName: {
+          $in: provider.providedServices || [],
+        },
+      },
+    ],
   }).sort({
     createdAt: -1,
   });
@@ -152,9 +170,19 @@ const acceptBooking = async (providerId, bookingId) => {
     {
       _id: bookingId,
       status: BOOKING_STATUS.PENDING,
-      serviceName: {
-        $in: provider.providedServices,
-      },
+      $or: [
+        {
+          serviceId: {
+            $in: provider.serviceIds || [],
+          },
+        },
+        {
+          serviceId: null,
+          serviceName: {
+            $in: provider.providedServices || [],
+          },
+        },
+      ],
     },
     {
       $set: {
