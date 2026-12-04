@@ -147,21 +147,88 @@ const updateProviderProfile = async (providerId, profileData = {}) => {
   return updatedProvider;
 };
 
-// UPDATE PROVIDER AVAILABILITY
-const updateProviderAvailability = async (providerId, availability = []) => {
-  const provider = await Provider.findById(providerId);
+// ACQUIRE PROVIDER AVAILABILITY LOCK
+const acquireProviderAvailabilityLock = async (providerId) => {
+  const lockToken = new mongoose.Types.ObjectId().toString();
 
-  if (!provider) {
-    const error = new Error("Provider not found.");
-    error.statusCode = 404;
+  const now = new Date();
+  const lockUntil = new Date(now.getTime() + 30 * 1000);
+
+  const lockedProvider = await Provider.findOneAndUpdate(
+    {
+      _id: providerId,
+      $or: [{ bookingLockUntil: null }, { bookingLockUntil: { $lte: now } }],
+    },
+    {
+      $set: {
+        bookingLockToken: lockToken,
+        bookingLockUntil: lockUntil,
+      },
+    },
+    {
+      new: true,
+    },
+  ).select("_id");
+
+  if (!lockedProvider) {
+    const providerExists = await Provider.exists({
+      _id: providerId,
+    });
+
+    if (!providerExists) {
+      throw new Error("Provider not found.");
+    }
+
+    const error = new Error(
+      "Another booking operation is in progress. Please try again.",
+    );
+    error.statusCode = 409;
     throw error;
   }
 
-  provider.availability = availability;
+  return lockToken;
+};
 
-  await provider.save();
+// RELEASE PROVIDER AVAILABILITY LOCK
+const releaseProviderAvailabilityLock = async (providerId, lockToken) => {
+  await Provider.updateOne(
+    {
+      _id: providerId,
+      bookingLockToken: lockToken,
+    },
+    {
+      $set: {
+        bookingLockToken: null,
+        bookingLockUntil: null,
+      },
+    },
+  );
+};
 
-  return provider.availability;
+// UPDATE PROVIDER AVAILABILITY
+const updateProviderAvailability = async (providerId, availability = []) => {
+  // Acquire provider lock
+  const lockToken = await acquireProviderAvailabilityLock(providerId);
+
+  try {
+    const provider = await Provider.findById(providerId);
+
+    if (!provider) {
+      const error = new Error("Provider not found.");
+      error.statusCode = 404;
+      throw error;
+    }
+
+    // Update weekly availability
+    provider.availability = availability;
+
+    await provider.save();
+
+    return provider.availability;
+  } finally {
+    // Always release the lock
+    await releaseProviderAvailabilityLock(providerId, lockToken);
+  }
 };
 
 // GET PROVIDER DASHBOARD STATISTICS
