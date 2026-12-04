@@ -7,7 +7,10 @@ const {
   acceptBooking,
   getProviderBookings,
   completeBooking,
+  cancelBooking,
+  getBookingDetails,
   submitReview,
+  cancelProviderJob,
 } = require("./booking.controller");
 
 const authenticateToken = require("../../middleware/auth.middleware");
@@ -20,9 +23,12 @@ const {
   createBookingValidator,
   acceptBookingValidator,
   completeBookingValidator,
+  cancelBookingValidator,
   submitReviewValidator,
   getUserBookingsValidator,
   getProviderBookingsValidator,
+  getBookingDetailsValidator,
+  getAvailableJobsValidator,
 } = require("../../validators/booking.validator");
 
 const router = express.Router();
@@ -47,11 +53,23 @@ router.get(
   getUserBookings,
 );
 
+// CANCEL BOOKING USER
+router.patch(
+  "/:id/cancel",
+  authenticateToken,
+  authorizeRoles(ROLES.USER),
+  ...cancelBookingValidator,
+  validate,
+  cancelBooking,
+);
+
 // GET AVAILABLE JOBS (PROVIDER)
-router.post(
+router.get(
   "/available",
   authenticateToken,
   authorizeRoles(ROLES.PROVIDER),
+  ...getAvailableJobsValidator,
+  validate,
   getAvailableJobs,
 );
 
@@ -75,6 +93,16 @@ router.get(
   getProviderBookings,
 );
 
+// CANCEL BOOKING (PROVIDER)
+router.patch(
+  "/provider/:id/cancel",
+  authenticateToken,
+  authorizeRoles(ROLES.PROVIDER),
+  ...cancelBookingValidator,
+  validate,
+  cancelProviderJob,
+);
+
 // MARK BOOKING AS COMPLETED (PROVIDER)
 router.put(
   "/:id/complete",
@@ -93,6 +121,16 @@ router.put(
   ...submitReviewValidator,
   validate,
   submitReview,
+);
+
+// GET BOOKING DETAILS (CUSTOMER / PROVIDER)
+router.get(
+  "/:id",
+  authenticateToken,
+  authorizeRoles(ROLES.USER, ROLES.PROVIDER),
+  ...getBookingDetailsValidator,
+  validate,
+  getBookingDetails,
 );
 
 module.exports = router;

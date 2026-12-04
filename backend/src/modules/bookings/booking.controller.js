@@ -6,6 +6,9 @@ const {
   getProviderBookings: fetchProviderBookings,
   completeBooking: completeBookingService,
   submitReview: submitBookingReview,
+  getBookingDetails: fetchBookingDetails,
+  cancelUserBooking,
+  cancelProviderBooking,
 } = require("./booking.service");
 
 const sendSuccessResponse = require("../../utils/sendSuccessResponse");
@@ -24,31 +27,29 @@ const createBooking = async (req, res) => {
 
 // GET USER BOOKINGS
 const getUserBookings = async (req, res) => {
-  const bookings = await fetchUserBookings(req.auth.id, req.params.email);
+  const result = await fetchUserBookings(
+    req.auth.id,
+    req.params.email,
+    req.query,
+  );
 
   return sendSuccessResponse(
     res,
     200,
     "User bookings retrieved successfully.",
-    {
-      count: bookings.length,
-      bookings,
-    },
+    result,
   );
 };
 
 // GET AVAILABLE JOBS FOR PROVIDER
 const getAvailableJobs = async (req, res) => {
-  const jobs = await fetchAvailableJobs(req.auth.id);
+  const result = await fetchAvailableJobs(req.auth.id, req.query);
 
   return sendSuccessResponse(
     res,
     200,
     "Available jobs retrieved successfully.",
-    {
-      count: jobs.length,
-      jobs,
-    },
+    result,
   );
 };
 
@@ -61,16 +62,17 @@ const acceptBooking = async (req, res) => {
 
 // GET PROVIDER BOOKINGS
 const getProviderBookings = async (req, res) => {
-  const jobs = await fetchProviderBookings(req.auth.id, req.params.email);
+  const result = await fetchProviderBookings(
+    req.auth.id,
+    req.params.email,
+    req.query,
+  );
 
   return sendSuccessResponse(
     res,
     200,
     "Provider bookings retrieved successfully.",
-    {
-      count: jobs.length,
-      bookings: jobs,
-    },
+    result,
   );
 };
 
@@ -79,6 +81,54 @@ const completeBooking = async (req, res) => {
   const booking = await completeBookingService(req.auth.id, req.params.id);
 
   return sendSuccessResponse(res, 200, "Job marked as completed!", booking);
+};
+
+// CANCEL CUSTOMER BOOKING
+const cancelBooking = async (req, res) => {
+  const booking = await cancelUserBooking(
+    req.auth.id,
+    req.params.id,
+    req.body?.cancellationReason,
+  );
+
+  return sendSuccessResponse(
+    res,
+    200,
+    "Booking cancelled successfully.",
+    booking,
+  );
+};
+
+// PROVIDER CANCEL BOOKING
+const cancelProviderJob = async (req, res) => {
+  const booking = await cancelProviderBooking(
+    req.auth.id,
+    req.params.id,
+    req.body?.cancellationReason,
+  );
+
+  return sendSuccessResponse(
+    res,
+    200,
+    "Booking cancelled successfully.",
+    booking,
+  );
+};
+
+// GET BOOKING DETAILS
+const getBookingDetails = async (req, res) => {
+  const booking = await fetchBookingDetails(
+    req.auth.id,
+    req.auth.role,
+    req.params.id,
+  );
+
+  return sendSuccessResponse(
+    res,
+    200,
+    "Booking details retrieved successfully.",
+    booking,
+  );
 };
 
 // SUBMIT REVIEW
@@ -99,5 +149,8 @@ module.exports = {
   acceptBooking,
   getProviderBookings,
   completeBooking,
+  getBookingDetails,
+  cancelBooking,
   submitReview,
+  cancelProviderJob,
 };

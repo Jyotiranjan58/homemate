@@ -50,7 +50,7 @@ router.patch(
   authorizeRoles(ROLES.USER),
   deactivateAccount,
 );
-s;
+
 // ADD USER ADDRESS
 router.post(
   "/user/addresses",

@@ -65,6 +65,16 @@ const providerSchema = new mongoose.Schema(
         message: "Each weekday can appear only once in availability.",
       },
     },
+    bookingLockToken: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    bookingLockUntil: {
+      type: Date,
+      default: null,
+      select: false,
+    },
     status: {
       type: String,
       enum: Object.values(PROVIDER_STATUS),
